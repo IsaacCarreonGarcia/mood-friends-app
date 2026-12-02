@@ -99,22 +99,24 @@ SharedPreferences saves everything on the phone.
 Turning each list into one log text, and item per line and "|" between its parts
 */
 fun saveData(context: Context) {
-    var historyText = ""
+// StringBuilder adds text to the end without copying the whole text each time
+    val historyText = StringBuilder()
     for (entry in moodHistory) {
-    historyText = historyText + entry.emoji + "|" + entry.label + "|" +
-        cleanText(entry.note) + "|" + entry.savedAt + "\n"
+        historyText.append(entry.emoji).append("|").append(entry.label).append("|")
+            .append(cleanText(entry.note)).append("|").append(entry.savedAt).append("\n")
     }
 
-    var circleText = ""
+    val circleText = StringBuilder()
     for (member in circleMembers) {
-        circleText = circleText + cleanText(member.name) + "|" + member.group + "|" +
-        member.emoji + "|" + member.label + "|" + cleanText(member.phone) + "\n"
+        circleText.append(cleanText(member.name)).append("|").append(member.group).append("|")
+            .append(member.emoji).append("|").append(member.label).append("|")
+            .append(cleanText(member.phone)).append("\n")
     }
 
-    val prefs = context.getSharedPreferences("moodly", Context.MODE_PRIVATE)
-    prefs.edit()
-        .putString("history", historyText)
-        .putString("circle", circleText)
+    val prefers = context.getSharedPreferences("moodly", Context.MODE_PRIVATE )
+    prefers.edit()
+        .putString("history", historyText.toString())
+        .putString("circle", circleText.toString())
         .putString("myMood", myMood)
         .apply()
 

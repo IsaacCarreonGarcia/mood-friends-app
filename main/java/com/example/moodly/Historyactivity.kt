@@ -25,9 +25,8 @@ class HistoryActivity : ComponentActivity() {
 
         /*
         Read the extra data that MainActivity sent with putExtra
-         The ?: means "if nothing was sent, use Week" (null safety).
+        The ?: means "if nothing was sent, use Week" (null safety).
          */
-
 
         val startPeriod = intent.getStringExtra("PERIOD") ?: "Week"
 
@@ -58,32 +57,38 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
     }
 
     // Build a new list with only the moods that are inside the chosen period
-    val shown = mutableListOf<MoodEntry>()
-    for (entry in moodHistory) {
-        if (entry.daysAgo() < maxDays) {
-            shown.add(entry)
-        }
-    }
-
-    /*
-    Count how many times each mood appears in the shown list
-    the biggest is the highest count, starting at 1, so it is never divided by zero.
-     */
-    val counts = mutableListOf<Int>()
-    var biggest = 1
-    for (mood in moodOptions){
-        var count = 0
-        for (entry in shown) {
-            if (entry.label == mood.label) {
-                count++
+    // Remember: it is calculated again only when the period or the number of entries changes
+    val shown = remember(period, moodHistory.size) {
+        val list = mutableListOf<MoodEntry>()
+        for (entry in moodHistory) {
+            if (entry.daysAgo() < maxDays) {
+                list.add(entry)
             }
         }
-        counts.add(count)
+        list
+    }
+
+    val counts = remember(shown) {
+        val list = mutableListOf<Int>()
+        for (mood in moodOptions) {
+            var count = 0
+            for (entry in shown) {
+                if (entry.label == mood.label) {
+                    count++
+                }
+            }
+            list.add(count)
+        }
+        list
+    }
+
+    // biggest is the highest count. It starts at 1, so we never divide by zero
+    var biggest = 1
+    for (count in counts) {
         if (count > biggest) {
             biggest = count
         }
     }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
