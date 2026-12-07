@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 
 // Second screen: the history of moods for the last week, month or year.
 class HistoryActivity : ComponentActivity() {
@@ -25,14 +27,13 @@ class HistoryActivity : ComponentActivity() {
 
         /*
         Read the extra data that MainActivity sent with putExtra
-         The ?: means "if nothing was sent, use Week" (null safety).
+        The ?: means "if nothing was sent, use Week" (null safety).
          */
-
 
         val startPeriod = intent.getStringExtra("PERIOD") ?: "Week"
 
         setContent {
-            MaterialTheme {
+            MoodlyTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     // finish() closes this screen and goes back to the previous one
                     HistoryScreen(startPeriod = startPeriod, onBack = { finish() })
@@ -58,27 +59,34 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
     }
 
     // Build a new list with only the moods that are inside the chosen period
-    val shown = mutableListOf<MoodEntry>()
-    for (entry in moodHistory) {
-        if (entry.daysAgo() < maxDays) {
-            shown.add(entry)
-        }
-    }
-
-    /*
-    Count how many times each mood appears in the shown list
-    the biggest is the highest count, starting at 1, so it is never divided by zero.
-     */
-    val counts = mutableListOf<Int>()
-    var biggest = 1
-    for (mood in moodOptions){
-        var count = 0
-        for (entry in shown) {
-            if (entry.label == mood.label) {
-                count++
+    // Remember: it is calculated again only when the period or the number of entries changes
+    val shown = remember(period, moodHistory.size) {
+        val list = mutableListOf<MoodEntry>()
+        for (entry in moodHistory) {
+            if (entry.daysAgo() < maxDays) {
+                list.add(entry)
             }
         }
-        counts.add(count)
+        list
+    }
+
+    val counts = remember(shown) {
+        val list = mutableListOf<Int>()
+        for (mood in moodOptions) {
+            var count = 0
+            for (entry in shown) {
+                if (entry.label == mood.label) {
+                    count++
+                }
+            }
+            list.add(count)
+        }
+        list
+    }
+
+    // biggest is the highest count. It starts at 1, so we never divide by zero
+    var biggest = 1
+    for (count in counts) {
         if (count > biggest) {
             biggest = count
         }
@@ -135,7 +143,7 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
                         modifier = Modifier
                             .width(28.dp)
                             .height(barHeight.dp)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(moodColor(moodOptions[i].label))
                     )
                     Text(text = moodOptions[i].emoji, fontSize = 24.sp)
                 }
@@ -153,6 +161,8 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
             modifier = Modifier.weight(1f),   // takes all the free space above the Back button
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item { InsightsCard() }
+            item { MoodCalendar() }
             items(shown) { entry ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -161,13 +171,23 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = entry.emoji, fontSize = 32.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .border(3.dp, moodColor(entry.label), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = entry.emoji, fontSize = 24.sp)
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = entry.label, fontWeight = FontWeight.Bold)
                             Text(text = daysText(entry.daysAgo()))
                             if (entry.note != "") {
                                 Text(text = entry.note)
+                            }
+                            if(entry.tag != "") {
+                                Text(text = "#" + entry.tag)
                             }
                         }
                         // Delete this mood from the list and save the change on the phone

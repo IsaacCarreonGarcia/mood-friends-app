@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -20,6 +21,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 // Shows the first screen of the app, where the user registers their mood
 class MainActivity : ComponentActivity(){
@@ -28,7 +35,7 @@ class MainActivity : ComponentActivity(){
         loadData(this)
         // setContent tells Compose what to show on the screen
         setContent{
-            MaterialTheme{
+            MoodlyTheme(){
                 Surface(modifier = Modifier.fillMaxSize()){
                     HomeScreen()
                 }
@@ -42,11 +49,13 @@ class MainActivity : ComponentActivity(){
 fun HomeScreen() {
     // context is required to start other activities
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
 
     /* State: when the values changes, Compose redraws the screen
     selectedIndex is the position of the chosen mood in moodOptions (-1 means none chosen) */
     var selectedIndex by remember { mutableStateOf(-1) }
     var note by remember { mutableStateOf("") }
+    var selectedTag by remember { mutableStateOf("") }
 
     // The following two lines tells us if the Save button is being pressed
     val interactionSource = remember { MutableInteractionSource() }
@@ -74,18 +83,25 @@ fun HomeScreen() {
                 val mood = moodOptions[i]
 
                 // The chosen box has a different color, so the user sees the feedback
-                val boxColor = if (i == selectedIndex) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                }
+                val boxColor by animateColorAsState(
+                    targetValue = if (i == selectedIndex) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    label = "boxColor"
+                )
 
                 // A box with a clickable modifier, once tap it changes its state
                 Box(
                     modifier = Modifier
                         .weight(1f) //all boxes have the same width
+                        .clip(RoundedCornerShape(16.dp))
                         .background(boxColor)
-                        .clickable { selectedIndex = i }
+                        .clickable {
+                            selectedIndex = i
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -116,15 +132,29 @@ fun HomeScreen() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        // Chips to choose a reason. Tap again to unselect it
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(reasonOptions) { reason ->
+                FilterChip(
+                    selected = selectedTag == reason,
+                    onClick = { selectedTag = if (selectedTag == reason) "" else reason },
+                    label = { Text(reason) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         // Save button. Its text changed while user is pressing it (UI feedback)
         Button(
             onClick = {
                 if (selectedIndex != -1) {
                     val mood = moodOptions[selectedIndex]
                     // Add the new mood at the start of the history
-                    moodHistory.add(0, MoodEntry(mood.emoji, mood.label, note, System.currentTimeMillis()))
+                    moodHistory.add(0, MoodEntry(mood.emoji, mood.label, note, System.currentTimeMillis(), selectedTag))
                     myMood = mood.emoji + " " + mood.label
                     note = ""
+                    selectedTag = ""
                     saveData(context)
                     Toast.makeText(context, "Mood saved", Toast.LENGTH_SHORT).show()
                 }

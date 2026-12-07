@@ -8,6 +8,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
+import java.io.File
+import java.io.FileOutputStream
 
 /*
 This file keeps the data that all the screens share.
@@ -27,17 +33,27 @@ val moodOptions = listOf(
     Mood("😡", "Angry")
 )
 
-// One saved mood in the history
-// savedAt is the exact time it was saved (in milliseconds, from System.currentTimmeMillis())
-class MoodEntry(val emoji: String, val label: String, val note: String, val savedAt: Long){
+val reasonOptions = listOf("Sleep", "Work", "Family", "Friends", "Exercise", "Study")
 
-    // Members function: how many calendar days ago the mood was saved, 0 = today
+/*
+One saved mood in the history
+savedat is the exact time it was saved (in milliseconds, from System.currenmtTimeMillis())
+tag is the reason the user chose, for example "Sleep". it can be empty
+ */
+class MoodEntry(val emoji: String, val label: String, val note: String, val savedAt: Long, val tag: String = ""){
+
+    // Member function: how many calendar days ago the mood was saved, 0 = today
     fun daysAgo(): Int{
         val now = System.currentTimeMillis()
-        //the offset moves the time to the phone's time zone, so "today" remains correct
+        // the offset moves the time to the phone's time zone, so "today" remains correct
         val offset = java.util.TimeZone.getDefault().getOffset(now)
         val dayLength = 86400000L // milliseconds in one day
         return ((now + offset) / dayLength - (savedAt + offset) / dayLength).toInt()
+    }
+
+    // true if the mood was saved in the last 24 hours. We call it a "story"
+    fun isStory(): Boolean {
+        return System.currentTimeMillis() - savedAt < 86400000L
     }
 }
 
@@ -56,12 +72,46 @@ var myMood by mutableStateOf("")
 // true after the saved data was read from the phone
 var dataLoaded = false
 
+// Changes every time a new picture is saved, so the screen draws it again
+var avatarVersion by mutableStateOf(0)
+
+// Takes the chosen picture into th app's own storage as "avatar.jpg"
+fun saveAvatar(context: Context, uri: Uri) {
+    try{
+        val options = BitmapFactory.Options()
+        options.inSampleSize = 4 // loads a smaller image to save memory
+        val input = context.contentResolver.openInputStream(uri)
+        val bitmap = BitmapFactory.decodeStream(input, null, options)
+        input?.close()
+        if (bitmap !=null) {
+            val out = FileOutputStream(File(context.filesDir, "avatar.jpg"))
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.close()
+            avatarVersion = avatarVersion + 1
+        }
+    } catch (e: Exception) {
+        // In case something fails the old avatar picture remains
+    }
+}
+
 // Turns the number of days into a nice text. Uses "when" like in the slides.
 fun daysText(daysAgo: Int): String {
     return when (daysAgo) {
         0 -> "Today"
         1 -> "Yesterday"
         else -> "$daysAgo days ago"
+    }
+}
+
+// Gives each mood its own color (used for the rings and the cards)
+fun moodColor(label: String): Color{
+    return when (label) {
+        "Happy" -> Color(0xFFFFC107) // yellow
+        "Good" -> Color(0xFF4CAF50) // green
+        "Okay" -> Color(0xFF90A4AE) // grey
+        "Sad" -> Color(0xFF42A5F5) // blue
+        "Angry" -> Color(0xFFEF5350) // red
+        else -> Color(0xFF9E9E9E)
     }
 }
 
@@ -99,22 +149,25 @@ SharedPreferences saves everything on the phone.
 Turning each list into one log text, and item per line and "|" between its parts
 */
 fun saveData(context: Context) {
-    var historyText = ""
+// StringBuilder adds text to the end without copying the whole text each time
+    val historyText = StringBuilder()
     for (entry in moodHistory) {
-    historyText = historyText + entry.emoji + "|" + entry.label + "|" +
-        cleanText(entry.note) + "|" + entry.savedAt + "\n"
+        historyText.append(entry.emoji).append("|").append(entry.label).append("|")
+            .append(cleanText(entry.note)).append("|").append(entry.savedAt).append("|")
+            .append(entry.tag).append("\n")
     }
 
-    var circleText = ""
+    val circleText = StringBuilder()
     for (member in circleMembers) {
-        circleText = circleText + cleanText(member.name) + "|" + member.group + "|" +
-        member.emoji + "|" + member.label + "|" + cleanText(member.phone) + "\n"
+        circleText.append(cleanText(member.name)).append("|").append(member.group).append("|")
+            .append(member.emoji).append("|").append(member.label).append("|")
+            .append(cleanText(member.phone)).append("\n")
     }
 
-    val prefs = context.getSharedPreferences("moodly", Context.MODE_PRIVATE)
-    prefs.edit()
-        .putString("history", historyText)
-        .putString("circle", circleText)
+    val prefers = context.getSharedPreferences("moodly", Context.MODE_PRIVATE )
+    prefers.edit()
+        .putString("history", historyText.toString())
+        .putString("circle", circleText.toString())
         .putString("myMood", myMood)
         .apply()
 
@@ -145,8 +198,12 @@ fun loadData(context : Context) {
     moodHistory.clear()
     for(line in historyText.split("\n")) {
         val parts = line.split("|")
-        if (parts.size == 4) {
-            moodHistory.add(MoodEntry(parts[0], parts[1], parts[2], parts[3].toLongOrNull() ?:0L))
+        if (parts.size >= 4) {
+            var tag = ""
+            if (parts.size >= 5) {
+                tag = parts[4]   // old saved moods have no tag, so we only read it if it exists
+            }
+            moodHistory.add(MoodEntry(parts[0], parts[1], parts[2], parts[3].toLongOrNull() ?: 0L, tag))
         }
     }
 
@@ -169,4 +226,118 @@ fun startSafely(context: Context, intent: Intent) {
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "No app found to do this", Toast.LENGTH_SHORT).show()
     }
+}
+
+// How many days in a row have at least one mood saved
+fun currentStreak(): Int {
+    // if nothing was saved it starts counting from yesterday
+    var day = 1
+    for (entry in moodHistory) {
+        if (entry.daysAgo() == 0){
+            day = 0
+        }
+    }
+    var streak = 0
+    for (i in 0..365){
+        var found = false
+        for (entry in moodHistory) {
+            if (entry.daysAgo() == day) {
+                found = true
+            }
+        }
+        if (found){
+            streak++
+            day++
+        } else {
+            break
+        }
+    }
+    return streak
+}
+
+//The mood saved most times in the last 30 days
+fun mostCommonMood(): String{
+    var bestLabel = "none"
+    var bestCount = 0
+    for (mood in moodOptions) {
+        var count = 0
+        for (entry in moodHistory) {
+            if (entry.label == mood.label && entry.daysAgo() < 30) {
+                count++
+            }
+        }
+        if (count > bestCount) {
+            bestCount = count
+            bestLabel = mood.label
+        }
+    }
+    return bestLabel
+}
+
+// Happy = 5 points, Angry 1 point (as the order of the mood options)
+fun moodScore(label: String): Int{
+    for (i in 0..moodOptions.size - 1) {
+        if (moodOptions[i].label == label) {
+            return 5 - i
+        }
+    }
+    return 3
+}
+
+// The week day with best average mood
+fun bestWeekday(): String {
+    val names = listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+    val sums = mutableListOf(0, 0, 0, 0, 0, 0, 0)
+    val counts = mutableListOf(0, 0, 0, 0, 0, 0, 0)
+    val calendar = java.util.Calendar.getInstance()
+    for (entry in moodHistory) {
+        calendar.timeInMillis = entry.savedAt
+        val d = calendar.get(java.util.Calendar.DAY_OF_WEEK) - 1 // 0 = Sunday
+        sums[d] = sums[d] + moodScore(entry.label)
+        counts[d] = counts[d] + 1
+    }
+    var best = -1
+    var bestAverage = 0.0
+    for (d in 0..6) {
+        if (counts[d] > 0) {
+         val average = sums[d].toDouble() / counts[d]
+         if (average > bestAverage) {
+             bestAverage = average
+             best = d
+         }
+        }
+    }
+    return if (best == -1) "not enough data" else names[best]
+}
+
+/*
+the mood saved on that day, or "" if there is none (daysAgo 0 = today)
+the history starts with the newest mood, so the first match is the latest one of that day
+ */
+fun moodOfDay(daysAgo: Int): String {
+    for (entry in moodHistory) {
+        if (entry.daysAgo() == daysAgo) {
+            return entry.label
+        }
+    }
+    return ""
+}
+
+// the reason that appears most often when the user felt Happy or Good ("" if none)
+fun bestReason(): String {
+    var best = ""
+    var bestCount = 0
+    for (reason in reasonOptions) {
+        var count = 0
+        for (entry in moodHistory) {
+            if (entry.tag == reason && moodScore(entry.label) >=4) {
+                count++
+            }
+        }
+        if (count > bestCount) {
+            bestCount = count
+            best = reason
+        }
+    }
+    return best
 }
