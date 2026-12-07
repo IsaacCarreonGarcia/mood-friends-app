@@ -1,5 +1,6 @@
 package com.example.moodly
 
+import android.R
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
+import java.io.File
+import java.io.FileOutputStream
 
 /*
 This file keeps the data that all the screens share.
@@ -38,6 +45,10 @@ class MoodEntry(val emoji: String, val label: String, val note: String, val save
         val offset = java.util.TimeZone.getDefault().getOffset(now)
         val dayLength = 86400000L // milliseconds in one day
         return ((now + offset) / dayLength - (savedAt + offset) / dayLength).toInt()
+        // true if the mood was saved in the last 24 hours. we call it a "story"
+        fun isStory(): Boolean {
+            return System.currentTimeMillis() - savedAt < 86400000L
+        }
     }
 }
 
@@ -56,12 +67,46 @@ var myMood by mutableStateOf("")
 // true after the saved data was read from the phone
 var dataLoaded = false
 
+// Changes every time a new picture is saved, so the screen draws it again
+var avatarVersion by mutableStateOf(0)
+
+// Takes the chosen picture into th app's own storage as "avatar.jpg"
+fun saveAvatar(context: Context, uri: Uri) {
+    try{
+        val options = BitmapFactory.Options()
+        options.inSampleSize = 4 // loads a smaller image to save memory
+        val input = context.contentResolver.openInputStream(uri)
+        val bitmap = BitmapFactory.decodeStream(input, null, options)
+        input?.close()
+        if (bitmap !=null) {
+            val out = FileOutputStream(File(context.filesDir, "avatar.jpg"))
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.close()
+            avatarVersion = avatarVersion + 1
+        }
+    } catch (e: Exception) {
+        // In case something fails the old avatar picture remains
+    }
+}
+
 // Turns the number of days into a nice text. Uses "when" like in the slides.
 fun daysText(daysAgo: Int): String {
     return when (daysAgo) {
         0 -> "Today"
         1 -> "Yesterday"
         else -> "$daysAgo days ago"
+    }
+}
+
+// Gives each mood its own color (used for the rings and the cards)
+fun moodColor(label: String): Color{
+    return when (label) {
+        "Happy" -> Color(0xFFFFC107) // yellow
+        "Good" -> Color(0xFF4CAF50) // green
+        "Okay" -> Color(0xFF90A4AE) // grey
+        "Sad" -> Color(0xFF42A5F5) // blue
+        "Angry" -> Color(0xFFEF5350) // red
+        else -> Color(0xFF9E9E9E)
     }
 }
 
