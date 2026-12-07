@@ -28,7 +28,7 @@ class CircleActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         loadData(this)
         setContent{
-            MaterialTheme{
+            MoodlyTheme{
                 Surface(modifier = Modifier.fillMaxSize()){
                     CircleScreen(onBack = {finish() })
                 }
@@ -143,8 +143,8 @@ fun CircleScreen(onBack: () -> Unit) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (circleMembers.size ==0) {
-                Text(text = "your circle is empty. Tap + Add to add a person.")
+            if (circleMembers.size == 0) {
+                Text(text = "Your circle is empty. Tap + Add to add a person.")
             }
 
             //The list of friends and family
@@ -157,11 +157,11 @@ fun CircleScreen(onBack: () -> Unit) {
                         Column(modifier = Modifier.padding(16.dp)) {
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(text = member.emoji, fontSize = 32.sp)
+                                MoodAvatar(name = member.name, label = member.label, size = 48.dp)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column{
                                     Text(text = member.name, fontWeight = FontWeight.Bold)
-                                    Text(text = "${member.group} - ${member.label}")
+                                    Text(text = "${member.emoji} ${member.group} - ${member.label}")
                                 }
                             }
 
@@ -188,19 +188,19 @@ fun CircleScreen(onBack: () -> Unit) {
 
                                 /*
                                 IMPLICIT INTENT: open the phone dialer with this person's number.
-                                it will b disable if there is no number
+                                it will be disabled if there is no number
                                  */
                                 TextButton(
                                     onClick = {
                                         val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + member.phone))
                                         startSafely(context, dialIntent)
                                     },
-                                    enabled = member.phone !=""
+                                    enabled = member.phone != ""
                                 ) {
                                     Text(text = "Call")
                                 }
 
-                                // Removes this person and save the change on the phone
+                                // Removes this person and saves the change on the phone
                                 TextButton(onClick = {
                                     circleMembers.remove(member)
                                     saveData(context)
@@ -218,7 +218,7 @@ fun CircleScreen(onBack: () -> Unit) {
             }
         }
 
-        // Second Child: drawn on the top of the first one, in the bottom right corner
+        // Second child: drawn on top of the first one, in the bottom right corner
         Button(
             onClick = { showForm = true },
             modifier = Modifier

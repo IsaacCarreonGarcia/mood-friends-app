@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 
 // Second screen: the history of moods for the last week, month or year.
 class HistoryActivity : ComponentActivity() {
@@ -31,7 +33,7 @@ class HistoryActivity : ComponentActivity() {
         val startPeriod = intent.getStringExtra("PERIOD") ?: "Week"
 
         setContent {
-            MaterialTheme {
+            MoodlyTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     // finish() closes this screen and goes back to the previous one
                     HistoryScreen(startPeriod = startPeriod, onBack = { finish() })
@@ -89,6 +91,7 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
             biggest = count
         }
     }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -140,7 +143,7 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
                         modifier = Modifier
                             .width(28.dp)
                             .height(barHeight.dp)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(moodColor(moodOptions[i].label))
                     )
                     Text(text = moodOptions[i].emoji, fontSize = 24.sp)
                 }
@@ -158,6 +161,8 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
             modifier = Modifier.weight(1f),   // takes all the free space above the Back button
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item { InsightsCard() }
+            item { MoodCalendar() }
             items(shown) { entry ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -166,13 +171,23 @@ fun HistoryScreen(startPeriod: String, onBack: () -> Unit) {
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = entry.emoji, fontSize = 32.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .border(3.dp, moodColor(entry.label), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = entry.emoji, fontSize = 24.sp)
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = entry.label, fontWeight = FontWeight.Bold)
                             Text(text = daysText(entry.daysAgo()))
                             if (entry.note != "") {
                                 Text(text = entry.note)
+                            }
+                            if(entry.tag != "") {
+                                Text(text = "#" + entry.tag)
                             }
                         }
                         // Delete this mood from the list and save the change on the phone
